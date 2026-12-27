@@ -61,3 +61,28 @@ test("peek renders a compact block with the state line", () => {
 	assert.match(out, /state\s+: ended: completed/);
 	assert.match(out, /last text\s+:\n\s+done x/);
 });
+
+test("sessions are found in the per-project folders, the legacy folder, and a pinned one", () => {
+	const home = process.env.KISO_HOME;
+	const proj = join(home, "projects", "-tmp-work");
+	mkdirSync(proj, { recursive: true });
+	const ended = [{ runId: "r1", event: { type: "user_input", content: "in project" } }, { runId: "r1", event: { type: "terminal", outcome: { kind: "completed" } } }];
+	writeFileSync(join(proj, "s-proj.jsonl"), ended.map((e) => JSON.stringify(e)).join("\n") + "\n");
+	assert.equal(P.sessionPath("s-proj"), join(proj, "s-proj.jsonl"));
+	assert.ok(P.listSessions().some((f) => f.stem === "s-proj"));
+	assert.match(P.peek("s-proj"), /in project/);
+	log("s-legacy", ended);
+	assert.equal(P.sessionPath("s-legacy"), join(P.sessionsDir(), "s-legacy.jsonl"));
+	assert.equal(P.sessionPath("s-missing"), null);
+
+	const pinned = mkdtempSync(join(tmpdir(), "kiso-pin-"));
+	writeFileSync(join(pinned, "s-pin.jsonl"), ended.map((e) => JSON.stringify(e)).join("\n") + "\n");
+	process.env.KISO_SESSIONS_DIR = pinned;
+	try {
+		assert.deepEqual(P.sessionDirs(), [pinned]);
+		assert.equal(P.sessionPath("s-pin"), join(pinned, "s-pin.jsonl"));
+		assert.equal(P.sessionPath("s-proj"), null);
+	} finally {
+		delete process.env.KISO_SESSIONS_DIR;
+	}
+});

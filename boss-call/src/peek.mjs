@@ -8,8 +8,45 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+function kisoHome() {
+	return process.env.KISO_HOME ?? join(homedir(), ".kiso");
+}
+
+/** The legacy single folder. Kept as an export; new kiso writes elsewhere. */
 export function sessionsDir() {
-	return join(process.env.KISO_HOME ?? join(homedir(), ".kiso"), "sessions");
+	return join(kisoHome(), "sessions");
+}
+
+/**
+ * Every folder that can hold session logs. Current kiso keeps one folder per
+ * project, `KISO_HOME/projects/<enc>/`; older builds wrote `KISO_HOME/sessions`.
+ * `KISO_SESSIONS_DIR` pins a single folder and turns the layout off (kiso does
+ * the same), so it is the only one searched then.
+ */
+export function sessionDirs() {
+	const pinned = process.env.KISO_SESSIONS_DIR;
+	if (pinned) return [pinned];
+	const dirs = [];
+	const projects = join(kisoHome(), "projects");
+	if (existsSync(projects)) {
+		for (const name of readdirSync(projects)) {
+			const d = join(projects, name);
+			try {
+				if (statSync(d).isDirectory()) dirs.push(d);
+			} catch {}
+		}
+	}
+	dirs.push(sessionsDir());
+	return dirs;
+}
+
+/** Path of one session's log by its exact id, or null. */
+export function sessionPath(id) {
+	for (const d of sessionDirs()) {
+		const p = join(d, `${id}.jsonl`);
+		if (existsSync(p)) return p;
+	}
+	return null;
 }
 
 export function loadSession(path) {
@@ -25,19 +62,24 @@ export function loadSession(path) {
 }
 
 export function listSessions() {
-	const d = sessionsDir();
-	if (!existsSync(d)) return [];
-	return readdirSync(d)
-		.filter((f) => f.endsWith(".jsonl"))
-		.map((f) => ({ path: join(d, f), stem: f.slice(0, -6), mtime: statSync(join(d, f)).mtimeMs }))
-		.sort((a, b) => b.mtime - a.mtime);
+	const out = [];
+	for (const d of sessionDirs()) {
+		if (!existsSync(d)) continue;
+		for (const f of readdirSync(d)) {
+			if (!f.endsWith(".jsonl")) continue;
+			try {
+				out.push({ path: join(d, f), stem: f.slice(0, -6), mtime: statSync(join(d, f)).mtimeMs });
+			} catch {}
+		}
+	}
+	return out.sort((a, b) => b.mtime - a.mtime);
 }
 
 export function pickSession(spec = "latest", match = null) {
 	const files = listSessions();
 	if (spec !== "latest") {
 		const hit = files.find((f) => f.stem === spec || f.stem.endsWith(spec));
-		if (!hit) throw new Error(`no session matching ${spec} in ${sessionsDir()}`);
+		if (!hit) throw new Error(`no session matching ${spec} in ${sessionDirs().join(", ")}`);
 		return hit;
 	}
 	if (match) {
@@ -47,7 +89,7 @@ export function pickSession(spec = "latest", match = null) {
 		}
 		throw new Error(`no session whose first input contains ${JSON.stringify(match)}`);
 	}
-	if (!files.length) throw new Error(`no sessions in ${sessionsDir()}`);
+	if (!files.length) throw new Error(`no sessions in ${sessionDirs().join(", ")}`);
 	return files[0];
 }
 
