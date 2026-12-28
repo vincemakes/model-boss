@@ -196,7 +196,8 @@ pi, and opencode keep their own histories according to their own rules, and
 boss-call does not read them.
 
 kiso is the one optional exception. kiso itself writes event logs under
-`~/.kiso/sessions/<id>.jsonl`. `boss-call peek-session` can read that kiso
+`~/.kiso/projects/<project>/<id>.jsonl` (older builds: `~/.kiso/sessions/<id>.jsonl`;
+`KISO_SESSIONS_DIR` pins one folder). `boss-call peek-session` can read that kiso
 format and summarize the last user input, text output, permission state,
 tool-execution lifecycle, and terminal outcome. `serve` also uses the log to
 tell whether a run really started and to produce an `[auto]` status when the

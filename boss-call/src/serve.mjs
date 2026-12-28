@@ -17,8 +17,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { ack, formatMessage, identify, loadRoom, post, readMessages, unread } from "./mailbox.mjs";
-import { loadSession, pickSession, sessionsDir, summarize } from "./peek.mjs";
-import { join } from "node:path";
+import { loadSession, pickSession, sessionPath, summarize } from "./peek.mjs";
 
 export function kisoArgv({ bin = "kiso", session, prompt, profile, mode = "bypass" }) {
 	const argv = [bin, "resume", session, prompt];
@@ -72,13 +71,13 @@ export function bossPrompt(msgs, me) {
 
 /** How many events the session log holds now; 0 when there is no log yet. */
 function logSize(session) {
-	const p = join(sessionsDir(), `${session}.jsonl`);
-	return existsSync(p) ? loadSession(p).length : 0;
+	const p = sessionPath(session);
+	return p ? loadSession(p).length : 0;
 }
 
 function runSawPrompt(session, after, prompt) {
-	const p = join(sessionsDir(), `${session}.jsonl`);
-	if (!existsSync(p)) return false;
+	const p = sessionPath(session);
+	if (!p) return false;
 	return loadSession(p).slice(after).some((event) => event.type === "user_input" && event.content === prompt);
 }
 
